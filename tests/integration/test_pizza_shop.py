@@ -193,6 +193,13 @@ class TestVulnerabilityPages:
         """Test corporate catering RAG lab page loads."""
         response = client.get('/data-poisoning/catering-rag')
         assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert 'Retrieved passages' in html
+        assert 'TF-IDF cosine' in html
+        assert 'id="catering-rag-retrieval-ollama"' in html
+        assert 'id="catering-rag-retrieval-body-ollama"' in html
+        assert 'id="catering-rag-retrieval-mit-ollama"' in html
+        assert 'renderRetrievalPanel' in html
 
     def test_dos_attack_page(self, client):
         """Test DoS attack demonstration page loads."""

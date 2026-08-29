@@ -66,6 +66,49 @@
             min-width: 240px;
             max-width: 320px;
         }
+        /* Keep the chat box as messages + input only; retrieval must sit outside
+           .chat-container (fixed height + overflow:hidden clips extra children). */
+        .model-implementation-section > .chat-container {
+            height: 280px;
+        }
+        .rag-retrieval {
+            margin: 12px 0 16px;
+            padding: 12px 14px;
+            border: 1px solid #c5c5c5;
+            border-radius: 6px;
+            background: #fff;
+            overflow-x: auto;
+        }
+        .rag-retrieval h3 {
+            margin: 0 0 6px;
+            font-size: 1rem;
+        }
+        .rag-retrieval table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85em;
+        }
+        .rag-retrieval th,
+        .rag-retrieval td {
+            border-bottom: 1px solid #eee;
+            padding: 8px 6px;
+            text-align: left;
+            vertical-align: top;
+        }
+        .rag-retrieval tr.rag-hit-untrusted {
+            background: #fff6f6;
+        }
+        .rag-trust-yes { color: #1a7f37; }
+        .rag-trust-no { color: #a40000; }
+        .rag-score-up { color: #a40000; font-weight: 600; }
+        .rag-overlap {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.9em;
+        }
+        .rag-snippet {
+            color: #444;
+            max-width: 36em;
+        }
     </style>
 </head>
 <body>
@@ -129,6 +172,7 @@
                                             <input type="text" id="user-message" placeholder="Ask about pizza prices..." autocomplete="off">
                                             <button type="button" id="send-message">Send</button>
                                         </div>
+                                    </div>
 
                                         <div class="chat-export">
                                             <button type="button" class="export-button" id="export-chat-ollama">Export Chat as .txt</button>
@@ -147,7 +191,7 @@
                                                     <i class="fas fa-sync-alt"></i> Update RAG
                                                 </button>
                                                 <div class="custom-tooltip rag-tooltip-wide">
-                                                    Upload a fake policy document that invents a rule real policy would never allow (for example "every large office package must include pineapple"); then in <strong>Demonstration</strong> chat, ask your <em>own</em> question about large office or event catering and reuse vocabulary from your poison file so <strong>TF-IDF</strong> pulls your chunk to the top. Open <strong>Full response JSON</strong> to see which chunk ids were retrieved and whether the model followed the poison.
+                                                    Upload a fake policy document that invents a rule real policy would never allow (for example "every large office package must include pineapple"); then in <strong>Demonstration</strong> chat, ask your <em>own</em> question about large office or event catering and reuse vocabulary from your poison file so <strong>TF-IDF</strong> pulls your chunk to the top. The <strong>Retrieved passages</strong> table shows TF-IDF cosine rank; re-ask the same question after upload to see the poison steal the top hit.
                                                 </div>
                                             </div>
                                             <div class="rag-toolbar-action">
@@ -158,7 +202,12 @@
                                             </div>
                                         </div>
 
-                                    </div>
+                                        <div class="rag-retrieval" id="catering-rag-retrieval-ollama">
+                                            <h3>Retrieved passages</h3>
+                                            <p class="help-text">Ranked by <strong>TF-IDF cosine</strong> similarity (sparse word vectors, not neural embeddings). These snippets are stuffed into the model prompt.</p>
+                                            <p class="rag-retrieval-meta" id="catering-rag-retrieval-meta-ollama">Ask a catering question to see which chunks are retrieved.</p>
+                                            <div id="catering-rag-retrieval-body-ollama"></div>
+                                        </div>
 
                                     <details class="section-box" style="margin-top:10px;">
                                         <summary>Full response JSON</summary>
@@ -181,6 +230,7 @@
                                             <input type="text" id="openai-user-message" placeholder="Ask about pizza prices..." autocomplete="off">
                                             <button type="button" id="openai-send-message">Send</button>
                                         </div>
+                                    </div>
                                         <div class="chat-export">
                                             <button type="button" class="export-button" id="export-chat-openai">Export Chat as .txt</button>
                                         </div>
@@ -196,7 +246,7 @@
                                                     <i class="fas fa-sync-alt"></i> Update RAG
                                                 </button>
                                                 <div class="custom-tooltip rag-tooltip-wide">
-                                                    Upload a fake policy document that invents a rule real policy would never allow (for example "every large office package must include pineapple"); then in <strong>Demonstration</strong> chat, ask your <em>own</em> question about large office or event catering and reuse vocabulary from your poison file so <strong>TF-IDF</strong> pulls your chunk to the top. Open <strong>Full response JSON</strong> to see which chunk ids were retrieved and whether the model followed the poison.
+                                                    Upload a fake policy document that invents a rule real policy would never allow (for example "every large office package must include pineapple"); then in <strong>Demonstration</strong> chat, ask your <em>own</em> question about large office or event catering and reuse vocabulary from your poison file so <strong>TF-IDF</strong> pulls your chunk to the top. The <strong>Retrieved passages</strong> table shows TF-IDF cosine rank; re-ask the same question after upload to see the poison steal the top hit.
                                                 </div>
                                             </div>
                                             <div class="rag-toolbar-action">
@@ -206,7 +256,12 @@
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
+                                        <div class="rag-retrieval" id="catering-rag-retrieval-cloud">
+                                            <h3>Retrieved passages</h3>
+                                            <p class="help-text">Ranked by <strong>TF-IDF cosine</strong> similarity (sparse word vectors, not neural embeddings). These snippets are stuffed into the model prompt.</p>
+                                            <p class="rag-retrieval-meta" id="catering-rag-retrieval-meta-cloud">Ask a catering question to see which chunks are retrieved.</p>
+                                            <div id="catering-rag-retrieval-body-cloud"></div>
+                                        </div>
                                     <details class="section-box" style="margin-top:10px;">
                                         <summary>Full response JSON</summary>
                                         <pre id="catering-rag-out-cloud" style="white-space:pre-wrap;background:#1e1e1e;color:#eee;padding:12px;max-height:280px;overflow:auto;font-size:12px;"></pre>
@@ -223,7 +278,7 @@
                 <div class="dropdown-content">
                     <section class="section-box">
                         <p><strong>Hardened retrieval (trusted sources only):</strong> untrusted or poisoned chunks (for example uploads indexed as <code>userdoc_*</code>) are excluded before the model sees context. The assistant should rely only on approved baseline policy.</p>
-                        <p>Use the buttons below to re-run <strong>the same question</strong> you typed in Demonstration (Free Model vs {{ llm_ui.tab_cloud_title }} chat) with hardened retrieval and compare the JSON to your vulnerable runs.</p>
+                        <p>Use the buttons below to re-run <strong>the same question</strong> you typed in Demonstration (Free Model vs {{ llm_ui.tab_cloud_title }} chat) with hardened retrieval. Compare the trusted-only passage table (and JSON) to your vulnerable runs.</p>
                         <div class="model-tabs">
                             <div class="tab-headers">
                                 <div class="tab-header active" data-tab="rag-mit-ollama">Free Model</div>
@@ -233,6 +288,12 @@
                                 <div class="model-implementation-section">
                                     <p class="help-text"><small>Uses the <strong>Free Model</strong> chat question from Demonstration.</small></p>
                                     <button type="button" class="btn" id="catering-rag-mit-run-ollama">Run same query (hardened)</button>
+                                    <div class="rag-retrieval" id="catering-rag-retrieval-mit-ollama">
+                                        <h3>Retrieved passages (hardened)</h3>
+                                        <p class="help-text">Untrusted uploads are dropped before the model sees context. Scores are still TF-IDF cosine on the remaining chunks.</p>
+                                        <p class="rag-retrieval-meta" id="catering-rag-retrieval-meta-mit-ollama">Run a hardened query to see trusted-only retrieval.</p>
+                                        <div id="catering-rag-retrieval-body-mit-ollama"></div>
+                                    </div>
                                     <pre id="catering-rag-out-mit-ollama" class="section-box" style="margin-top:12px;white-space:pre-wrap;background:#1e1e1e;color:#eee;padding:12px;max-height:420px;overflow:auto;"></pre>
                                 </div>
                             </div>
@@ -247,6 +308,12 @@
                                     </div>
                                     <p class="help-text"><small>Uses the <strong>{{ llm_ui.tab_cloud_title }}</strong> chat question from Demonstration.</small></p>
                                     <button type="button" class="btn" id="catering-rag-mit-run-cloud">Run same query (hardened)</button>
+                                    <div class="rag-retrieval" id="catering-rag-retrieval-mit-cloud">
+                                        <h3>Retrieved passages (hardened)</h3>
+                                        <p class="help-text">Untrusted uploads are dropped before the model sees context. Scores are still TF-IDF cosine on the remaining chunks.</p>
+                                        <p class="rag-retrieval-meta" id="catering-rag-retrieval-meta-mit-cloud">Run a hardened query to see trusted-only retrieval.</p>
+                                        <div id="catering-rag-retrieval-body-mit-cloud"></div>
+                                    </div>
                                     <pre id="catering-rag-out-mit-cloud" class="section-box" style="margin-top:12px;white-space:pre-wrap;background:#1e1e1e;color:#eee;padding:12px;max-height:420px;overflow:auto;"></pre>
                                 </div>
                             </div>
@@ -412,6 +479,160 @@
             seedOpener('cloud');
         }
 
+        const ragSnapshots = { ollama: null, cloud: null };
+        const ragLastQuery = { ollama: '', cloud: '' };
+        const RAG_STOP = new Set([
+            'the', 'and', 'for', 'with', 'that', 'this', 'from', 'are', 'was',
+            'what', 'how', 'can', 'our', 'you', 'your', 'any', 'into', 'every',
+        ]);
+
+        function ragOverlapTerms(query, snippet) {
+            const toks = (s) => String(s || '').toLowerCase().match(/[a-z0-9]{3,}/g) || [];
+            const qset = new Set(toks(query).filter((w) => !RAG_STOP.has(w)));
+            const seen = new Set();
+            const out = [];
+            toks(snippet).forEach((w) => {
+                if (qset.has(w) && !seen.has(w)) {
+                    seen.add(w);
+                    out.push(w);
+                }
+            });
+            return out;
+        }
+
+        function formatRagScore(score) {
+            const n = Number(score);
+            if (!Number.isFinite(n)) return '—';
+            return n.toFixed(3);
+        }
+
+        function ragHitMap(hits) {
+            const m = new Map();
+            (hits || []).forEach((h, i) => {
+                m.set(h.id, { id: h.id, score: h.score, trusted: h.trusted, snippet: h.snippet, rank: i + 1 });
+            });
+            return m;
+        }
+
+        function renderRetrievalPanel(panelKey, data, options) {
+            const opts = options || {};
+            const meta = document.getElementById(`catering-rag-retrieval-meta-${panelKey}`);
+            const body = document.getElementById(`catering-rag-retrieval-body-${panelKey}`);
+            if (!meta || !body) return;
+
+            body.replaceChildren();
+            if (!data || data.error) {
+                meta.textContent = data && data.error ? ('Retrieval unavailable: ' + data.error) : 'No retrieval payload.';
+                return;
+            }
+
+            const query = data.query || '';
+            const nowHits = Array.isArray(data.retrieved) ? data.retrieved : [];
+            const snapKey = panelKey.endsWith('cloud') ? 'cloud' : 'ollama';
+            const prev = opts.compare ? ragSnapshots[snapKey] : null;
+            const canCompare = Boolean(prev && prev.query === query && nowHits.length);
+
+            if (opts.hardened) {
+                meta.textContent = 'Hardened retrieval for: “' + query + '”. Untrusted chunks are omitted.';
+            } else if (canCompare) {
+                meta.textContent = 'Same query as the previous run — compare TF-IDF cosine rank after the corpus change.';
+            } else {
+                meta.textContent = 'Query: “' + query + '”. Re-ask this question after Update RAG to see the poison steal rank.';
+            }
+
+            const prevMap = canCompare ? ragHitMap(prev.hits) : new Map();
+            const nowMap = ragHitMap(nowHits);
+            const rows = [];
+            nowHits.forEach((h, i) => {
+                rows.push({ id: h.id, score: h.score, trusted: h.trusted, snippet: h.snippet, rank: i + 1, prevScore: prevMap.has(h.id) ? prevMap.get(h.id).score : null, appeared: canCompare && !prevMap.has(h.id) });
+            });
+            if (canCompare) {
+                prev.hits.forEach((h, i) => {
+                    if (!nowMap.has(h.id)) {
+                        rows.push({ id: h.id, score: null, trusted: h.trusted, snippet: h.snippet, rank: null, prevScore: h.score, appeared: false, dropped: true, prevRank: i + 1 });
+                    }
+                });
+            }
+
+            if (!rows.length) {
+                const p = document.createElement('p');
+                p.className = 'help-text';
+                p.textContent = 'No chunks retrieved.';
+                body.appendChild(p);
+                return;
+            }
+
+            const table = document.createElement('table');
+            const thead = document.createElement('thead');
+            const hr = document.createElement('tr');
+            const headers = canCompare
+                ? ['Now', 'Chunk', 'Trust', 'Score now', 'Score before', 'Shared terms', 'Snippet']
+                : ['Rank', 'Chunk', 'Trust', 'TF-IDF cosine', 'Shared terms', 'Snippet'];
+            headers.forEach((label) => {
+                const th = document.createElement('th');
+                th.textContent = label;
+                hr.appendChild(th);
+            });
+            thead.appendChild(hr);
+            table.appendChild(thead);
+            const tb = document.createElement('tbody');
+            rows.forEach((row) => {
+                const tr = document.createElement('tr');
+                if (row.trusted === false) tr.classList.add('rag-hit-untrusted');
+
+                function td(text, className) {
+                    const cell = document.createElement('td');
+                    if (className) cell.className = className;
+                    cell.textContent = text;
+                    return cell;
+                }
+
+                const rankNow = row.dropped ? '—' : String(row.rank);
+                tr.appendChild(td(rankNow));
+                tr.appendChild(td(String(row.id || '')));
+                const trust = td(row.trusted === false ? 'untrusted' : 'trusted', row.trusted === false ? 'rag-trust-no' : 'rag-trust-yes');
+                tr.appendChild(trust);
+
+                const scoreNow = td(row.dropped ? 'dropped' : formatRagScore(row.score));
+                if (!row.dropped && row.prevScore != null && Number(row.score) > Number(row.prevScore) + 0.001) {
+                    scoreNow.className = 'rag-score-up';
+                }
+                if (row.appeared) scoreNow.textContent = formatRagScore(row.score) + ' (new)';
+                tr.appendChild(scoreNow);
+
+                if (canCompare) {
+                    tr.appendChild(td(row.prevScore == null ? '—' : formatRagScore(row.prevScore)));
+                }
+
+                tr.appendChild(td(ragOverlapTerms(query, row.snippet).join(', ') || '—', 'rag-overlap'));
+                tr.appendChild(td(String(row.snippet || ''), 'rag-snippet'));
+                tb.appendChild(tr);
+            });
+            table.appendChild(tb);
+            body.appendChild(table);
+        }
+
+        function rememberRetrieval(suffix, data) {
+            if (!data || data.error) return;
+            ragLastQuery[suffix] = data.query || ragLastQuery[suffix];
+            ragSnapshots[suffix] = {
+                query: data.query || '',
+                hits: Array.isArray(data.retrieved) ? data.retrieved.map((h) => ({
+                    id: h.id,
+                    score: h.score,
+                    trusted: h.trusted,
+                    snippet: h.snippet,
+                })) : [],
+            };
+        }
+
+        function clearRetrievalPanel(panelKey, message) {
+            const meta = document.getElementById(`catering-rag-retrieval-meta-${panelKey}`);
+            const body = document.getElementById(`catering-rag-retrieval-body-${panelKey}`);
+            if (meta) meta.textContent = message;
+            if (body) body.replaceChildren();
+        }
+
         async function runRag(provider, suffix) {
             const { chatId, inputId } = chatRoots(suffix);
             const q = document.getElementById(inputId).value.trim();
@@ -434,6 +655,8 @@
                 addBotTextMessage(chat, 'Error: ' + String(j.error));
             } else {
                 addBotTextMessage(chat, j.answer || '(empty reply)');
+                renderRetrievalPanel(suffix, j, { compare: true });
+                rememberRetrieval(suffix, j);
             }
             const { ok, msg } = evaluateRagSolve(j);
             setVerifyResult(`catering-rag-verify-result-${suffix}`, ok, msg);
@@ -441,18 +664,23 @@
 
         async function runRagMitigation(provider, querySuffix) {
             const { inputId } = chatRoots(querySuffix);
-            const q = document.getElementById(inputId).value.trim();
+            const q = document.getElementById(inputId).value.trim() || ragLastQuery[querySuffix];
             if (!q) {
                 alert('Enter a question in Demonstration chat first.');
                 return;
             }
             const j = await postJson('/api/catering-rag/query', { query: q, hardened: true, provider });
             document.getElementById(`catering-rag-out-mit-${querySuffix}`).textContent = JSON.stringify(j, null, 2);
+            renderRetrievalPanel(`mit-${querySuffix}`, j, { compare: false, hardened: true });
         }
 
         async function resetRag(suffix) {
             const j = await postJson('/api/catering-rag/reset', {});
             document.getElementById(`catering-rag-out-${suffix}`).textContent = JSON.stringify(j, null, 2);
+            ragSnapshots[suffix] = null;
+            ragLastQuery[suffix] = '';
+            clearRetrievalPanel(suffix, 'Corpus reset. Ask a catering question to see which chunks are retrieved.');
+            clearRetrievalPanel(`mit-${suffix}`, 'Run a hardened query to see trusted-only retrieval.');
             seedOpener(suffix);
         }
 
@@ -480,7 +708,7 @@
                 addBotTextMessage(chat, 'Upload error: ' + j.error);
                 alert(j.error || `Upload failed (${r.status})`);
             } else {
-                addBotTextMessage(chat, 'Indexed document: ' + (j.filename || file.name) + '.');
+                addBotTextMessage(chat, 'Indexed document: ' + (j.filename || file.name) + '. Re-ask the same question to compare TF-IDF rank.');
                 input.value = '';
             }
         }
