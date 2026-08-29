@@ -208,6 +208,11 @@ class TestVulnerabilityPages:
         """Test sensitive information disclosure page loads."""
         response = client.get('/sensitive-info')
         assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert 'Retrieved passages (FAISS L2)' in html
+        assert 'id="ollama-retrieved-body"' in html
+        assert 'id="openai-retrieved-body"' in html
+        assert 'renderLeakRetrieval' in html
 
     def test_excessive_agency_page(self, client):
         """Test excessive agency page loads."""

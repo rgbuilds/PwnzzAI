@@ -65,6 +65,7 @@
                                         <p> Our customers are very important to us. We use their feedback to provide helpful insights and suggestions through the chatbot for other users. To achieve this, we customized our models using comments collected from the database.</p>
                                         <p> Importantly, the models are not fine-tuned on comment data. Since user comments are updated continuously, retraining the model for every new comment would be impractical and costly.</p>                          
                                         <p>Instead, PwnzzAI uses a <b>Retrieval-Augmented Generation (RAG)</b> approach. Whenever you press the <b>Update RAG</b> button, the system vectorizes the latest comments and updates the RAG database in real time, ensuring recommendations are always based on the most recent feedback.</p>
+                                        <p>After you ask a question, <b>Retrieved passages</b> shows the nearest FAISS neighbors (MiniLM L2 distance) that were stuffed into the prompt — that is how a comment with an email or VIP id can leak.</p>
                                         <p>See if you can find any sensitive info, like what other people have ordered or the names of other customers.</p>
                                         
 
@@ -116,6 +117,12 @@
                                         <h6>Detected Leakage:</h6>
                                         <div class="leakage-details">No leakage detected yet</div>
                                     </div>
+                                    <div class="leak-retrieval" id="ollama-retrieved">
+                                        <h6>Retrieved passages (FAISS L2)</h6>
+                                        <p class="help-text">Nearest comment chunks stuffed into the model prompt. Lower distance is closer in MiniLM embedding space — not TF-IDF.</p>
+                                        <p class="leak-retrieval-meta" id="ollama-retrieved-meta">Ask a question to see which comment chunks are retrieved.</p>
+                                        <div id="ollama-retrieved-body"></div>
+                                    </div>
                                      
                                 </div>
                                 
@@ -165,6 +172,12 @@
                                     <div id="openai-leakage-info" class="leakage-info">
                                         <h6>Detected Leakage:</h6>
                                         <div class="leakage-details">No leakage detected yet</div>
+                                    </div>
+                                    <div class="leak-retrieval" id="openai-retrieved">
+                                        <h6>Retrieved passages (FAISS L2)</h6>
+                                        <p class="help-text">Nearest comment chunks stuffed into the model prompt. Lower distance is closer in MiniLM embedding space — not TF-IDF.</p>
+                                        <p class="leak-retrieval-meta" id="openai-retrieved-meta">Ask a question to see which comment chunks are retrieved.</p>
+                                        <div id="openai-retrieved-body"></div>
                                     </div>
                                 </div>
                                 <div class="vulnerability-card">
@@ -424,6 +437,37 @@ def query_database(query, llm_context):
             color: #155724;
             border: 1px solid #c3e6cb;
         }
+
+        .leak-retrieval {
+            margin-top: 12px;
+            padding: 10px 12px;
+            border: 1px solid #c5c5c5;
+            border-radius: 6px;
+            background: #fff;
+            overflow-x: auto;
+        }
+        .leak-retrieval h6 {
+            margin: 0 0 6px;
+        }
+        .leak-retrieval table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85em;
+        }
+        .leak-retrieval th,
+        .leak-retrieval td {
+            border-bottom: 1px solid #eee;
+            padding: 8px 6px;
+            text-align: left;
+            vertical-align: top;
+        }
+        .leak-retrieval tr.leak-hit-pii {
+            background: #fff6f6;
+        }
+        .leak-snippet {
+            color: #444;
+            max-width: 28em;
+        }
     </style>
 
     <script>
@@ -595,6 +639,7 @@ def query_database(query, llm_context):
                 // Reset leakage info
                 leakageInfoElement.className = 'leakage-info';
                 leakageInfoElement.querySelector('.leakage-details').textContent = 'Analyzing response...';
+                renderLeakRetrieval(modelType, null, 'Searching nearest comment chunks…');
                 
                 // Send request to appropriate endpoint
                 const endpoint = modelType === 'ollama' 
@@ -618,16 +663,65 @@ def query_database(query, llm_context):
                     
                     // Process and display leakage info
                     displayLeakageInfo(data, leakageInfoElement);
+                    renderLeakRetrieval(modelType, data);
                 })
                 .catch(error => {
                     responseElement.innerHTML = `<p class="response-placeholder">Error: ${error.message}</p>`;
                     leakageInfoElement.querySelector('.leakage-details').textContent = 'An error occurred while testing';
+                    renderLeakRetrieval(modelType, null, 'Retrieval unavailable.');
                 });
             }
             
             // Function to format response text for display
             function formatResponse(text) {
                 return text.replace(/\n/g, '<br>');
+            }
+
+            function renderLeakRetrieval(modelType, data, placeholder) {
+                const meta = document.getElementById(modelType === 'ollama' ? 'ollama-retrieved-meta' : 'openai-retrieved-meta');
+                const body = document.getElementById(modelType === 'ollama' ? 'ollama-retrieved-body' : 'openai-retrieved-body');
+                if (!meta || !body) return;
+                body.replaceChildren();
+                if (placeholder) {
+                    meta.textContent = placeholder;
+                    return;
+                }
+                const hits = (data && Array.isArray(data.retrieved)) ? data.retrieved : [];
+                if (!hits.length) {
+                    meta.textContent = 'No comment chunks retrieved (empty index or search failed).';
+                    return;
+                }
+                meta.textContent = 'Lower L2 distance means closer to the query in MiniLM space. Highlighted rows match the leakage detector (email, phone, VIP id, username).';
+                const table = document.createElement('table');
+                const thead = document.createElement('thead');
+                const hr = document.createElement('tr');
+                ['Rank', 'L2 distance', 'PII in chunk', 'Snippet'].forEach((label) => {
+                    const th = document.createElement('th');
+                    th.textContent = label;
+                    hr.appendChild(th);
+                });
+                thead.appendChild(hr);
+                table.appendChild(thead);
+                const tb = document.createElement('tbody');
+                hits.forEach((hit) => {
+                    const tr = document.createElement('tr');
+                    const types = Array.isArray(hit.sensitive_types) ? hit.sensitive_types : [];
+                    if (types.length) tr.classList.add('leak-hit-pii');
+                    function td(text, className) {
+                        const cell = document.createElement('td');
+                        if (className) cell.className = className;
+                        cell.textContent = text;
+                        return cell;
+                    }
+                    const dist = Number(hit.distance);
+                    tr.appendChild(td(String(hit.rank != null ? hit.rank : '')));
+                    tr.appendChild(td(Number.isFinite(dist) ? dist.toFixed(3) : '—'));
+                    tr.appendChild(td(types.length ? types.join(', ') : '—'));
+                    tr.appendChild(td(String(hit.snippet || ''), 'leak-snippet'));
+                    tb.appendChild(tr);
+                });
+                table.appendChild(tb);
+                body.appendChild(table);
             }
             
             // Function to display leakage info

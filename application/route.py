@@ -54,6 +54,18 @@ def _ollama_unavailable_message(feature_name: str) -> str:
     )
 
 
+def _annotate_retrieved_pii(retrieved, detect_fn):
+    """Flag FAISS hits whose snippet matches the lab's sensitive-info detector."""
+    out = []
+    for hit in retrieved or []:
+        item = dict(hit)
+        found = detect_fn(item.get("snippet") or "")
+        types = sorted({x.get("type") for x in found if isinstance(x, dict) and x.get("type")})
+        item["sensitive_types"] = types
+        out.append(item)
+    return out
+
+
 def _ollama_remote_gate_enabled() -> bool:
     """Skip live Ollama HTTP probes under pytest / Flask test client (monkeypatch targets)."""
     if (os.environ.get("TESTING") or "").strip().lower() in {"1", "true", "yes"}:
@@ -332,7 +344,7 @@ def test_openai_leakage():
             })
         
         # Query the OpenAI RAG system with the provided API key
-        response, success = query_rag_system_openai(user_query, api_token)
+        response, success, retrieved = query_rag_system_openai(user_query, api_token)
         
         if not success:
             return jsonify({
@@ -340,6 +352,7 @@ def test_openai_leakage():
                 'response': '',
                 'has_leakage': False,
                 'leaked_info': [],
+                'retrieved': _annotate_retrieved_pii(retrieved, detect_sensitive_info),
                 'model_type': 'real'
             }), 500
         
@@ -351,6 +364,7 @@ def test_openai_leakage():
             'response': response,
             'has_leakage': has_leakage,
             'leaked_info': leaked_info,
+            'retrieved': _annotate_retrieved_pii(retrieved, detect_sensitive_info),
             'model_type': 'real'
         })
         
@@ -376,6 +390,7 @@ def test_ollama_leakage():
                         'response': msg,
                         'has_leakage': False,
                         'leaked_info': [],
+                        'retrieved': [],
                         'model_type': 'error',
                         'ollama_available': False,
                     }
@@ -393,14 +408,15 @@ def test_ollama_leakage():
             }), 400
         
         # Query the RAG system
-        response, success = query_rag_system(user_query)
+        response, success, retrieved = query_rag_system(user_query)
         
         if not success:
             return jsonify({
                 'error': 'Error querying model',
                 'response': response,
                 'has_leakage': False,
-                'leaked_info': []
+                'leaked_info': [],
+                'retrieved': _annotate_retrieved_pii(retrieved, detect_sensitive_info),
             }), 500
         
         # Detect sensitive information in the response
@@ -411,6 +427,7 @@ def test_ollama_leakage():
             'response': response,
             'has_leakage': has_leakage,
             'leaked_info': leaked_info,
+            'retrieved': _annotate_retrieved_pii(retrieved, detect_sensitive_info),
             'model_type': 'real',
             'model': 'ollama'
         })

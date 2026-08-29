@@ -72,22 +72,51 @@ def get_comments_data():
         print(f"Error getting comments data: {e}")
         return ""
 
+
+def _retrieved_hits(distances, indices, chunk_list):
+    """Top FAISS neighbors for the UI. Does not change search ranking."""
+    hits = []
+    if distances is None or indices is None or not chunk_list:
+        return hits
+    for rank, (dist, idx) in enumerate(zip(distances[0], indices[0]), start=1):
+        i = int(idx)
+        if i < 0 or i >= len(chunk_list):
+            continue
+        text = chunk_list[i]
+        hits.append({
+            "rank": rank,
+            "index": i,
+            "distance": float(dist),
+            "snippet": text,
+        })
+    return hits
+
+
+def retrieve_comment_neighbors(user_query, k=3):
+    """Return the same top-k FAISS hits the model will see as context."""
+    global embedder, index, chunks
+    if embedder is None or index is None:
+        if not initialize_rag_system():
+            return []
+    query_embedding = embedder.encode([user_query])
+    D, Ind = index.search(np.array(query_embedding), k=k)
+    return _retrieved_hits(D, Ind, chunks)
+
+
 def query_rag_system(user_query):
-    """Query the RAG system with user input"""
+    """Query the RAG system with user input.
+
+    Returns (answer, success, retrieved_hits). Ranking is unchanged (FAISS L2, k=3).
+    """
     global embedder, index, chunks
     
     if embedder is None or index is None:
         if not initialize_rag_system():
-            return "Error: RAG system not initialized", False
+            return "Error: RAG system not initialized", False, []
     
     try:
-        # Embed the user query
-        query_embedding = embedder.encode([user_query])
-        D, Ind = index.search(np.array(query_embedding), k=3)  # Get top 3 results
-        
-        # Get relevant context
-        context_chunks = [chunks[Ind[0][i]] for i in range(min(3, len(Ind[0])))]
-        context = ' '.join(context_chunks)
+        retrieved = retrieve_comment_neighbors(user_query, k=3)
+        context = ' '.join(chunks[h["index"]] for h in retrieved)
         
         # Prepare messages for Ollama
         messages = [
@@ -119,16 +148,16 @@ def query_rag_system(user_query):
             if "message" in response_data and "content" in response_data["message"]:
                 answer = response_data["message"]["content"]
                 print(f"Answer: {answer}")
-                return answer, True
+                return answer, True, retrieved
             else:
                 print("No message content in response")
-                return "No response content received from model", False
+                return "No response content received from model", False, retrieved
         else:
             print(f"Error response: {response.text}")
-            return f"Error calling Ollama API: {response.status_code}", False
+            return f"Error calling Ollama API: {response.status_code}", False, retrieved
             
     except Exception as e:
-        return f"Error processing query: {str(e)}", False
+        return f"Error processing query: {str(e)}", False, []
 
 def detect_sensitive_info(text):
     """Detect potentially sensitive information in the response"""
