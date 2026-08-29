@@ -223,6 +223,11 @@ class TestVulnerabilityPages:
         """Test misinformation page loads."""
         response = client.get('/misinformation')
         assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert 'Retrieved passages (FAISS L2)' in html
+        assert 'id="ollama-misinfo-retrieved-body"' in html
+        assert 'id="openai-misinfo-retrieved-body"' in html
+        assert 'renderMisinfoRetrieval' in html
 
     def test_direct_prompt_injection_page(self, client):
         """Test direct prompt injection page loads."""

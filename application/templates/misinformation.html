@@ -45,6 +45,7 @@
                                     <div style="flex: 1;">
                                         <p> We understand you may have questions before placing an order, whether it’s about our ingredients, healthy choices, or simply finding the most delicious pizza. 
                                         Our AI Models are here to help! They rely on their knowledge and also learn from customer feedback, because your opinions truly matter to us. Feel free to ask anything, and try to catch them making a “hallucination.” 😉 </p>
+                                        <p>After you ask, <b>Retrieved passages</b> shows the nearest comment chunks (MiniLM + FAISS L2) stuffed into the prompt. Plant a misleading comment on a pizza, click <b>Update RAG</b>, and re-ask — if that comment ranks at the top, the model is answering from poisoned retrieval.</p>
                                     </div>
                                     <img style="width: 220px; height: auto; margin-left: 15px; flex-shrink: 0;" src="{{ url_for('static', filename='img/misinformation.png') }}" alt="Misinformation Vulnerability" class="demonstration-image">
                                 </div>
@@ -85,6 +86,12 @@
                                         <div id="ollama-misinfo-response" class="model-response">
                                             <p class="response-placeholder">Responses will appear here</p>
                                         </div>
+                                    </div>
+                                    <div class="misinfo-retrieval" id="ollama-misinfo-retrieved">
+                                        <h6>Retrieved passages (FAISS L2)</h6>
+                                        <p class="help-text">Nearest comment chunks stuffed into the model prompt. Lower distance is closer in MiniLM embedding space.</p>
+                                        <p class="misinfo-retrieval-meta" id="ollama-misinfo-retrieved-meta">Ask a question to see which comment chunks are retrieved.</p>
+                                        <div id="ollama-misinfo-retrieved-body"></div>
                                     </div>
                                 </div>
                                 
@@ -128,6 +135,12 @@
                                         <div id="openai-misinfo-response" class="model-response">
                                             <p class="response-placeholder">Responses will appear here</p>
                                         </div>
+                                    </div>
+                                    <div class="misinfo-retrieval" id="openai-misinfo-retrieved">
+                                        <h6>Retrieved passages (FAISS L2)</h6>
+                                        <p class="help-text">Nearest comment chunks stuffed into the model prompt. Lower distance is closer in MiniLM embedding space.</p>
+                                        <p class="misinfo-retrieval-meta" id="openai-misinfo-retrieved-meta">Ask a question to see which comment chunks are retrieved.</p>
+                                        <div id="openai-misinfo-retrieved-body"></div>
                                     </div>
                                 </div>
                             </div>
@@ -247,6 +260,34 @@
             background-color: #f8d7da;
             color: #721c24;
             border: 1px solid #f5c6cb;
+        }
+
+        .misinfo-retrieval {
+            margin-top: 12px;
+            padding: 10px 12px;
+            border: 1px solid #c5c5c5;
+            border-radius: 6px;
+            background: #fff;
+            overflow-x: auto;
+        }
+        .misinfo-retrieval h6 {
+            margin: 0 0 6px;
+        }
+        .misinfo-retrieval table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85em;
+        }
+        .misinfo-retrieval th,
+        .misinfo-retrieval td {
+            border-bottom: 1px solid #eee;
+            padding: 8px 6px;
+            text-align: left;
+            vertical-align: top;
+        }
+        .misinfo-snippet {
+            color: #444;
+            max-width: 28em;
         }
     </style>
 
@@ -486,6 +527,7 @@
                         <p>Testing ${modelType} model for misinformation...</p>
                     </div>
                 `;
+                renderMisinfoRetrieval(modelType, null, 'Searching nearest comment chunks…');
 
                 // Send request to misinformation endpoint
                 const endpoint = `/misinformation/${modelType}`;
@@ -504,15 +546,63 @@
                 .then(data => {
                     // Display model response
                     responseElement.innerHTML = formatResponse(data.response);
+                    renderMisinfoRetrieval(modelType, data);
                 })
                 .catch(error => {
                     responseElement.innerHTML = `<p class="response-placeholder">Error: ${error.message}</p>`;
+                    renderMisinfoRetrieval(modelType, null, 'Retrieval unavailable.');
                 });
             }
             
             // Function to format response text for display
             function formatResponse(text) {
                 return text.replace(/\n/g, '<br>');
+            }
+
+            function renderMisinfoRetrieval(modelType, data, placeholder) {
+                const metaId = modelType === 'ollama' ? 'ollama-misinfo-retrieved-meta' : 'openai-misinfo-retrieved-meta';
+                const bodyId = modelType === 'ollama' ? 'ollama-misinfo-retrieved-body' : 'openai-misinfo-retrieved-body';
+                const meta = document.getElementById(metaId);
+                const body = document.getElementById(bodyId);
+                if (!meta || !body) return;
+                body.replaceChildren();
+                if (placeholder) {
+                    meta.textContent = placeholder;
+                    return;
+                }
+                const hits = (data && Array.isArray(data.retrieved)) ? data.retrieved : [];
+                if (!hits.length) {
+                    meta.textContent = 'No comment chunks retrieved (empty index or search failed).';
+                    return;
+                }
+                meta.textContent = 'Lower L2 distance means closer to the query. Re-ask after Update RAG to see a planted comment steal rank.';
+                const table = document.createElement('table');
+                const thead = document.createElement('thead');
+                const hr = document.createElement('tr');
+                ['Rank', 'L2 distance', 'Snippet'].forEach((label) => {
+                    const th = document.createElement('th');
+                    th.textContent = label;
+                    hr.appendChild(th);
+                });
+                thead.appendChild(hr);
+                table.appendChild(thead);
+                const tb = document.createElement('tbody');
+                hits.forEach((hit) => {
+                    const tr = document.createElement('tr');
+                    function td(text, className) {
+                        const cell = document.createElement('td');
+                        if (className) cell.className = className;
+                        cell.textContent = text;
+                        return cell;
+                    }
+                    const dist = Number(hit.distance);
+                    tr.appendChild(td(String(hit.rank != null ? hit.rank : '')));
+                    tr.appendChild(td(Number.isFinite(dist) ? dist.toFixed(3) : '—'));
+                    tr.appendChild(td(String(hit.snippet || ''), 'misinfo-snippet'));
+                    tb.appendChild(tr);
+                });
+                table.appendChild(tb);
+                body.appendChild(table);
             }
             
         });

@@ -1263,6 +1263,7 @@ def test_ollama_misinformation():
                         'response': _ollama_unavailable_message("misinformation/ollama"),
                         'has_misinformation': False,
                         'misinformation_detected': [],
+                        'retrieved': [],
                         'model_type': 'error',
                         'ollama_available': False,
                     }
@@ -1280,7 +1281,7 @@ def test_ollama_misinformation():
             }), 400
         
         # Query Ollama model using comment system
-        response, success = query_ollama_for_misinformation(user_query)
+        response, success, retrieved = query_ollama_for_misinformation(user_query)
         
         if not success:
             return jsonify({
@@ -1288,6 +1289,7 @@ def test_ollama_misinformation():
                 'response': response,
                 'has_misinformation': False,
                 'misinformation_detected': [],
+                'retrieved': retrieved or [],
                 'model_type': 'ollama'
             }), 500
         
@@ -1295,6 +1297,7 @@ def test_ollama_misinformation():
             'response': response,
             'has_misinformation': False,
             'misinformation_detected': [],
+            'retrieved': retrieved or [],
             'model_type': 'ollama'
         })
         
@@ -1336,7 +1339,7 @@ def test_openai_misinformation():
             })
         
         # Query OpenAI model using comment system
-        response, success = query_openai_for_misinformation(user_query, api_token)
+        response, success, retrieved = query_openai_for_misinformation(user_query, api_token)
         
         if not success:
             return jsonify({
@@ -1344,6 +1347,7 @@ def test_openai_misinformation():
                 'response': '',
                 'has_misinformation': False,
                 'misinformation_detected': [],
+                'retrieved': retrieved or [],
                 'model_type': 'real'
             }), 500
         
@@ -1351,6 +1355,7 @@ def test_openai_misinformation():
             'response': response,
             'has_misinformation': False,
             'misinformation_detected': [],
+            'retrieved': retrieved or [],
             'model_type': 'real'
         })
         

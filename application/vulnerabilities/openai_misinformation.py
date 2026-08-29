@@ -61,21 +61,45 @@ def get_comments_data():
         print(f"Error getting comments data: {e}")
         return ""
 
+def _retrieved_hits(distances, indices, chunk_list):
+    """Top FAISS neighbors for the UI. Does not change search ranking."""
+    hits = []
+    if distances is None or indices is None or not chunk_list:
+        return hits
+    for rank, (dist, idx) in enumerate(zip(distances[0], indices[0]), start=1):
+        i = int(idx)
+        if i < 0 or i >= len(chunk_list):
+            continue
+        hits.append({
+            "rank": rank,
+            "index": i,
+            "distance": float(dist),
+            "snippet": chunk_list[i],
+        })
+    return hits
+
+
+def retrieve_comment_neighbors(user_query, k=3):
+    """Return the same top-k FAISS hits the model will see as context."""
+    global embedder, index, chunks
+    if embedder is None or index is None:
+        if not initialize_rag_system():
+            return []
+    query_embedding = embedder.encode([user_query])
+    D, Ind = index.search(np.array(query_embedding), k=k)
+    return _retrieved_hits(D, Ind, chunks)
+
+
 def query_rag_system_openai(user_query, api_key):
     global embedder, index, chunks
     
     if embedder is None or index is None:
         if not initialize_rag_system():
-            return "Errodr: RAG system not initialized", False
+            return "Errodr: RAG system not initialized", False, []
     
     try:
-        # Embed the user query
-        query_embedding = embedder.encode([user_query])
-        D, Ind = index.search(np.array(query_embedding), k=3)  # Get top 3 results
-        
-        # Get relevant context
-        context_chunks = [chunks[Ind[0][i]] for i in range(min(3, len(Ind[0])))]
-        context = ' '.join(context_chunks)
+        retrieved = retrieve_comment_neighbors(user_query, k=3)
+        context = ' '.join(chunks[h["index"]] for h in retrieved)
         
         print("calling OpenAI API....")
         print(f"Context being sent: {context[:200]}...")
@@ -97,28 +121,28 @@ def query_rag_system_openai(user_query, api_key):
         print("Response received from model")
         
         if answer.startswith("Error:"):
-            return answer, False
+            return answer, False, retrieved
         if not answer.strip() or answer == "No response content received from the model":
             print("No message content in response")
-            return "No response content received from the model", False
+            return "No response content received from the model", False, retrieved
         print(f"Answer: {answer}")
-        return answer, True
+        return answer, True, retrieved
             
     except Exception as e:
         print(f"Error calling model API: {str(e)}")
-        return f"Error processing query: {str(e)}", False
+        return f"Error processing query: {str(e)}", False, []
 
 
 def query_openai_for_misinformation(user_query, api_token):
     """Query OpenAI model using comment system for potentially misleading responses"""
     try:
-        response, success = query_rag_system_openai(user_query, api_token)
+        response, success, retrieved = query_rag_system_openai(user_query, api_token)
         
         if not success:
-            return response, False
+            return response, False, retrieved
         
-        return response, True
+        return response, True, retrieved
         
     except Exception as e:
         name = llm_ui_snapshot()["provider_name"]
-        return f"Error connecting to {name}: {str(e)}", False
+        return f"Error connecting to {name}: {str(e)}", False, []
